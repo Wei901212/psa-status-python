@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>查詢我的卡片</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", Helvetica, Arial; background: linear-gradient(135deg,#9bb3ff,#e2d6ff); margin:0;}
+    .wrap { max-width: 680px; margin: 40px auto; background: rgba(255,255,255,.9); border-radius: 16px; padding: 24px; box-shadow: 0 10px 30px rgba(0,0,0,.08); }
+    h1 { margin-top:0; }
+    .search { display:flex; gap:8px; }
+    input { flex:1; padding:12px 14px; border-radius: 10px; border:1px solid #ddd; font-size:16px; }
+    button { padding:12px 16px; border-radius: 10px; border:0; background:#6b7cff; color:#fff; font-weight:600; }
+    .steps { display:flex; gap:8px; overflow-x:auto; padding:10px 0; }
+    .step { flex:1; min-width:120px; background:#f2f5ff; border-radius:12px; padding:10px; text-align:center; }
+    .done { background:#d7f7d7; }
+    .cards { margin-top:12px; }
+    .card { padding:10px; border-radius:10px; background:#fafafa; border:1px solid #eee; margin-bottom:8px; }
+    .muted { color:#666; font-size:14px; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <h1>查詢我的卡片</h1>
+  <p class="muted">輸入你的追蹤編號（例：Teemo8787）。</p>
+  <div class="search">
+    <input id="q" placeholder="追蹤編號 / Tracking ID">
+    <button onclick="lookup()">查詢</button>
+  </div>
+  <div id="result"></div>
+</div>
+<script>
+  const API_BASE = localStorage.getItem('API_BASE') || '';
+
+  function el(tag, className, text) {
+    const e = document.createElement(tag);
+    if (className) e.className = className;
+    if (text) e.textContent = text;
+    return e;
+  }
+
+  async function lookup() {
+    const id = document.getElementById('q').value.trim();
+    const box = document.getElementById('result');
+    box.innerHTML = '';
+    if (!id) return;
+
+    let res;
+    try { res = await fetch(`${API_BASE}/api/status/${encodeURIComponent(id)}`); }
+    catch(e) { res = null; }
+    if (!res || !res.ok) { box.textContent = '查無資料或伺服器無回應。'; return; }
+
+    const data = await res.json();
+    const labels = {
+      received: '提交物已送達',
+      order_preparing: '訂單處理準備中',
+      docs_review: '資料查核',
+      grading: '評級',
+      encapsulation: '封裝',
+      qc: '品質檢查',
+      complete: '評級完成',
+      shipped: '已完成'
+    };
+
+    const steps = el('div','steps');
+    (data.steps || []).forEach(s => {
+      const step = el('div','step' + (s.done ? ' done': ''));
+      step.appendChild(el('div','', labels[s.phase] || s.phase));
+      if (s.firstDoneAt) step.appendChild(el('div','muted', new Date(s.firstDoneAt).toLocaleString()));
+      steps.appendChild(step);
+    });
+
+    const head = el('div');
+    head.appendChild(el('h3','',`追蹤編號：${data.trackingId}`));
+    if (data.psaOrderNo) head.appendChild(el('div','muted',`PSA Order#: ${data.psaOrderNo}`));
+    box.appendChild(head);
+    box.appendChild(steps);
+
+    const cards = el('div','cards');
+    (data.cards || []).forEach(c => {
+      const cd = el('div','card');
+      cd.appendChild(el('div','', c.title || 'Card'));
+      const meta = [];
+      if (c.cert_no) meta.push('Cert: ' + c.cert_no);
+      if (c.grade) meta.push('Grade: ' + c.grade);
+      cd.appendChild(el('div','muted', meta.join('  ·  ') || '尚無認證/分數資料'));
+      cards.appendChild(cd);
+    });
+    box.appendChild(cards);
+  }
+</script>
+</body>
+</html>
